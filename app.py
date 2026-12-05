@@ -39,12 +39,20 @@ SUTD_RED = "#9E1B32"
 
 st.set_page_config(page_title="SUTD Prospect Research Agent", layout="centered")
 
-# make the chat input bar taller and clearly visible
+# taller/highlighted chat input; hide Streamlit's default dev toolbar (menu,
+# GitHub/Fork badge, "Deploy", footer) so the team sees a clean page
 st.markdown(
     """
     <style>
       [data-testid="stChatInput"] textarea { min-height: 54px; font-size: 1.05rem; }
       [data-testid="stChatInput"] { border: 2px solid #9E1B32; border-radius: 10px; }
+      #MainMenu { visibility: hidden; }
+      header [data-testid="stToolbar"] { visibility: hidden; }
+      [data-testid="stToolbar"] { display: none !important; }
+      [data-testid="stDecoration"] { display: none !important; }
+      footer { visibility: hidden; }
+      .viewerBadge_container__1QSob, [data-testid="stStatusWidget"] { display: none !important; }
+      a[href*="github.com"][target="_blank"] { display: none !important; }
     </style>
     """,
     unsafe_allow_html=True,
@@ -224,7 +232,8 @@ elif ss.step == "done":
         st.warning(
             "Low confidence or possible wrong match. The agent found limited or ambiguous "
             "information. Check the 'Who was researched' line and the Research Gaps section in "
-            "the report, and consider re-running with more context (a role, company, or location)."
+            "the report, and consider re-running with more context (a role, company, or location).",
+            icon=":material/warning:",
         )
     if ss.report_path and Path(ss.report_path).exists():
         with open(ss.report_path, "rb") as fh:
