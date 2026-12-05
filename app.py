@@ -126,22 +126,25 @@ def run_research():
     extra = ss.context.strip()
     with st.chat_message("assistant"):
         with st.status("Researching...", expanded=True) as status:
-            st.write("Searching the live web...")
-            from tavily import TavilyClient
-            tavily = TavilyClient(api_key=TAVILY_KEY)
-            research_text = ra.web_research(name, etype, tavily)
-            if not research_text.strip():
-                status.update(label="No web results", state="error")
-                say("assistant", "I could not find web results for that. Try a different name, "
-                                 "or add some context.")
-                ss.step = "ask_name"
-                return
-            st.write("Drafting the report fields...")
-            prompt = ra.build_prompt(name, etype, research_text)
-            if extra:
-                prompt += f"\n\nEXTRA CONTEXT FROM THE REQUESTER (use to disambiguate): {extra}\n"
             try:
+                st.write("Searching the live web...")
+                from tavily import TavilyClient
+                tavily = TavilyClient(api_key=TAVILY_KEY)
+                research_text = ra.web_research(name, etype, tavily)
+                if not research_text.strip():
+                    status.update(label="No web results", state="error")
+                    say("assistant", "I could not find web results for that. Try a different name, "
+                                     "or add some context.")
+                    ss.step = "ask_name"
+                    return
+                st.write("Drafting the report fields...")
+                prompt = ra.build_prompt(name, etype, research_text)
+                if extra:
+                    prompt += f"\n\nEXTRA CONTEXT FROM THE REQUESTER (use to disambiguate): {extra}\n"
                 data = ra.extract_fields(prompt, GEMINI_KEY, GROQ_KEY or None)
+                st.write("Building the Word document...")
+                ss.report_path = ra.fill_template(name, etype, data)
+                status.update(label="Done", state="complete")
             except ra.ModelBusyError:
                 status.update(label="AI busy / out of quota", state="error")
                 say("assistant", "The free AI quota looks used up, or the service is busy right now. "
@@ -149,9 +152,13 @@ def run_research():
                                  "(if it is the daily quota, it resets after a while).")
                 ss.step = "busy_retry"
                 return
-            st.write("Building the Word document...")
-            ss.report_path = ra.fill_template(name, etype, data)
-            status.update(label="Done", state="complete")
+            except Exception as ex:
+                status.update(label="Something went wrong", state="error")
+                say("assistant", "Sorry, something went wrong while building the report. "
+                                 "Your inputs are kept; please try again. "
+                                 f"(Technical detail: {str(ex)[:160]})")
+                ss.step = "busy_retry"
+                return
     ss.identity = str(data.get("identity_check", "")).strip()
     ss.confidence = str(data.get("evidence_confidence", "")).strip()
     if ss.identity:

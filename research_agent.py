@@ -231,28 +231,47 @@ def call_gemini(prompt: str, api_key: str) -> dict:
             request_options={"timeout": 120, "retry": None},  # <-- no retry = no wasted quota
         )
         return parse_json_fields(resp.text)
-    except Exception as ex:
-        if _is_busy(ex):
-            raise ModelBusyError(str(ex)) from ex
+    except ModelBusyError:
         raise
+    except Exception as ex:
+        # Any Gemini failure -> ModelBusyError, so extract_fields falls through to
+        # Groq instead of crashing. (Busy ones are the common case; others rare.)
+        raise ModelBusyError("Gemini call failed: " + str(ex)[:200]) from ex
+
+
+# Groq free tier has a tokens-per-minute cap (~8k). Trim the prompt that goes to
+# Groq so input + requested output stay under it. ~3.5 chars/token, so keep the
+# whole prompt well under ~5000 tokens of input to leave room for the answer.
+GROQ_MAX_PROMPT_CHARS = 9000      # ~2600 input tokens, leaving room for output under 8k TPM
+GROQ_MAX_OUTPUT_TOKENS = 5000     # enough to finish the full JSON schema
 
 
 def call_groq(prompt: str, api_key: str) -> dict:
-    """One Groq call (free fallback). NO automatic retries."""
+    """One Groq call (free fallback). NO automatic retries.
+    The prompt is trimmed to fit Groq's free tokens-per-minute limit. Any Groq
+    error is turned into a clean ModelBusyError so the app never crashes."""
     client = Groq(api_key=api_key, max_retries=0)
+    trimmed = prompt
+    if len(trimmed) > GROQ_MAX_PROMPT_CHARS:
+        # keep the instruction head and trim the bulky research material in the middle
+        head = trimmed[:2500]
+        tail = trimmed[-(GROQ_MAX_PROMPT_CHARS - 2500):]
+        trimmed = head + "\n...[research material trimmed to fit free limits]...\n" + tail
     try:
         resp = client.chat.completions.create(
             model=GROQ_MODEL,
-            messages=[{"role": "user", "content": prompt}],
+            messages=[{"role": "user", "content": trimmed}],
             temperature=0.2,
-            max_tokens=8000,   # enough room for the full ~30-field JSON report
+            max_tokens=GROQ_MAX_OUTPUT_TOKENS,
             response_format={"type": "json_object"},
         )
         return parse_json_fields(resp.choices[0].message.content)
-    except Exception as ex:
-        if _is_busy(ex):
-            raise ModelBusyError(str(ex)) from ex
+    except ModelBusyError:
         raise
+    except Exception as ex:
+        # Treat EVERY Groq failure (413 too large, 400, 429, 5xx, auth, bad model,
+        # parse error) as a clean, user-facing "busy" condition.
+        raise ModelBusyError("Groq fallback failed: " + str(ex)[:200]) from ex
 
 
 def extract_fields(prompt: str, gemini_key: str, groq_key: str | None) -> dict:
