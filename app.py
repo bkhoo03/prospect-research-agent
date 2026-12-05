@@ -56,16 +56,29 @@ st.title("Prospect Research Agent")
 st.caption("Open-source prospect research -- produces a cited Word report. Factual research only; not a due-diligence or compliance assessment.")
 
 st.info(
-    "Trial tool. It searches the live web and drafts a report you can download as Word. "
-    "Every claim carries a source; please verify before use. Running on a shared free-tier "
-    "AI quota (~20 reports/day) -- if it says it is busy, try again later.",
+    "**For exploration and testing only.** This searches the live web and drafts a report "
+    "you can download as Word. Every claim carries a source -- please verify before use.",
     icon="ℹ️",
+)
+st.warning(
+    "Note on cost: per current guidance there is **no budget for an external AI service**, "
+    "so this trial runs on a **free AI tier** (Google Gemini). That means a shared limit of "
+    "about **20 reports per day** across everyone. If it says the AI is busy or out of quota, "
+    "please try again later. This is a proof-of-concept to evaluate feasibility, not a "
+    "production tool.",
+    icon="⚠️",
 )
 
 # ---------------------------------------------------------------- inputs
 with st.form("research"):
-    name = st.text_input("Prospect / entity name", placeholder="e.g. Sea Limited  or  Forrest Li")
-    entity_type = st.selectbox("Entity type", ["company", "individual", "foundation", "organisation"])
+    name = st.text_input("Prospect / entity name")
+    entity_label = st.selectbox(
+        "Entity type",
+        ["Company", "Individual", "Foundation", "Organisation"],
+        help="Tells the agent whether to research a person or an organisation -- "
+             "this shapes the report (e.g. personal net worth vs company financials).",
+    )
+    entity_type = entity_label.lower()  # engine expects lowercase
     submitted = st.form_submit_button("Generate report")
 
 # ---------------------------------------------------------------- run
