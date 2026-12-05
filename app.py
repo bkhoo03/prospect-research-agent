@@ -132,8 +132,9 @@ def run_research():
             except ra.ModelBusyError as ex:
                 status.update(label="AI busy / out of quota", state="error")
                 say("assistant", "The free AI quota looks used up or the service is busy right now. "
-                                 "Please try again later.")
-                ss.step = "done"
+                                 "Nothing was lost -- your inputs are kept. You can retry in a moment "
+                                 "(if it is the daily quota, it resets after a while).")
+                ss.step = "busy_retry"   # keep name/type/context; offer a Try again button
                 return
             st.write("Building the Word document ...")
             ss.report_path = ra.fill_template(name, etype, data)
@@ -202,6 +203,17 @@ elif ss.step == "confirm":
     if st.button("Start research", type="primary"):
         say("user", "Start research")
         run_research()
+        st.rerun()
+
+# STEP: busy/quota -> let the user retry the SAME request (inputs kept)
+elif ss.step == "busy_retry":
+    col1, col2 = st.columns(2)
+    if col1.button("Try again", type="primary"):
+        say("user", "Try again")
+        run_research()
+        st.rerun()
+    if col2.button("Start over with a new name"):
+        reset_chat()
         st.rerun()
 
 # STEP: done -> offer download + new search
