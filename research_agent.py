@@ -85,7 +85,7 @@ FIELDS = [
     "key_people", "family_foundation", "sutd_connection",
     "philanthropy", "sutd_relevance", "recent_news",
     "sources",
-    "evidence_confidence", "research_gaps",
+    "identity_check", "evidence_confidence", "research_gaps",
 ]
 
 # Fields whose value is a list of lines that should render one-per-paragraph in Word.
@@ -338,6 +338,8 @@ def fill_template(name: str, entity_type: str, data: dict) -> Path:
         "[recent_news]": data["recent_news"],
         # Sources
         "[sources]": data["sources"],
+        # Identity check (who the agent actually researched)
+        "[identity_check]": data["identity_check"],
         # Confidence
         "[High / Medium / Low]": data["evidence_confidence"],
         "[research_gaps]": data["research_gaps"],

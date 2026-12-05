@@ -80,6 +80,8 @@ if "step" not in ss:
     ss.entity_type = ""
     ss.context = ""
     ss.report_path = None
+    ss.identity = ""
+    ss.confidence = ""
 
 
 def say(role, text):
@@ -87,7 +89,8 @@ def say(role, text):
 
 
 def reset_chat():
-    for k in ("step", "messages", "name", "entity_type", "context", "report_path"):
+    for k in ("step", "messages", "name", "entity_type", "context",
+              "report_path", "identity", "confidence"):
         ss.pop(k, None)
 
 
@@ -135,8 +138,15 @@ def run_research():
             st.write("Building the Word document ...")
             ss.report_path = ra.fill_template(name, etype, data)
             status.update(label="Done", state="complete")
-    say("assistant", f"Here's the research report for **{name}**. "
-                     "Download it below, and remember to verify the sources before use.")
+    # keep the identity line + confidence so we can surface them in the chat
+    ss.identity = str(data.get("identity_check", "")).strip()
+    ss.confidence = str(data.get("evidence_confidence", "")).strip()
+    # Always echo WHO was researched so a wrong-entity match is caught immediately
+    if ss.identity:
+        say("assistant", f"**Who I researched:** {ss.identity}")
+    msg = (f"Here's the research report for **{name}**. "
+           "Download it below, and please verify the sources before use.")
+    say("assistant", msg)
     ss.step = "done"
 
 
@@ -196,6 +206,18 @@ elif ss.step == "confirm":
 
 # STEP: done -> offer download + new search
 elif ss.step == "done":
+    conf = (ss.get("confidence") or "").lower()
+    identity = (ss.get("identity") or "")
+    # warn when the agent itself was unsure, or the identity line signals ambiguity
+    ambiguous = any(w in identity.lower() for w in
+                    ("ambiguous", "could not confidently identify", "most likely", "most prominent match"))
+    if conf.startswith("low") or ambiguous:
+        st.warning(
+            "**Low confidence / possible wrong match.** The agent found limited or ambiguous "
+            "information. Check the **'Who was researched'** line and the **Research Gaps** section "
+            "in the report, and consider re-running with more context (e.g. a role, company, or location).",
+            icon="⚠️",
+        )
     if ss.report_path and Path(ss.report_path).exists():
         with open(ss.report_path, "rb") as fh:
             st.download_button(

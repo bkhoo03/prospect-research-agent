@@ -87,6 +87,16 @@ AFFINITY:
   "1. <Title / publisher> -- <URL> (accessed <today's date>)".
   Use the real URLs from the research material. Do NOT cram them onto one line.
   Aim for the handful of distinct sources that actually back the claims above.
+- identity_check: ONE sentence stating exactly WHO or WHAT you actually researched,
+  with a defining detail so the requester can confirm it is the right entity.
+  E.g. "Researched the Forrest Li who is founder, chairman & CEO of Sea Limited,
+  based in Singapore." If the name was ambiguous and you were unsure which entity
+  was meant, say so plainly and name the most likely match you used, e.g.
+  "The name is ambiguous; multiple people/companies share it. I researched the most
+  prominent match: <describe>. Please confirm this is the intended prospect."
+  If you could not identify a clear subject at all, write
+  "Could not confidently identify the intended prospect from public sources."
 - evidence_confidence: "High", "Medium" or "Low" -- honest view of how complete and
-  reliable the information was.
+  reliable the information was. Use "Low" if the subject was ambiguous, obscure, or
+  the material was thin.
 - research_gaps: what you could not verify or find.
