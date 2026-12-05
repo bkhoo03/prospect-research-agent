@@ -1,0 +1,112 @@
+==============================================================
+PROSPECT RESEARCH AGENT -- putting the web UI online (free)
+==============================================================
+Goal: give the Advancement team a web page where they type a name,
+click Generate, and download a Word report -- without installing anything.
+
+We host it free on STREAMLIT COMMUNITY CLOUD. Your API keys live as hidden
+"secrets" on the host; the team never sees them.
+
+Time: ~20-30 minutes the first time. You need a (free) GitHub account.
+
+
+--------------------------------------------------------------
+WHAT GETS UPLOADED
+--------------------------------------------------------------
+The whole "research_agent" folder:
+  - app.py                               (the web page)
+  - research_agent.py                    (the engine)
+  - research_prompt.txt                  (the research brief)
+  - requirements.txt                     (libraries to install)
+  - 2026-10 Prospect Research Report Template.docx   (the Word template)
+Do NOT upload any file containing your API keys. Keys go in secrets (step 5).
+
+
+--------------------------------------------------------------
+STEP 1 -- make a free GitHub account
+--------------------------------------------------------------
+  - Go to  https://github.com  and sign up (free).
+
+
+--------------------------------------------------------------
+STEP 2 -- create a repository and upload the folder
+--------------------------------------------------------------
+  1. On GitHub click "+"  >  "New repository".
+  2. Name it e.g.  prospect-research-agent  . Set it to PRIVATE. Click Create.
+  3. On the new repo page click "uploading an existing file".
+  4. Drag in the FIVE files listed above (from the research_agent folder).
+     (Leave out the "output" folder and this deploy guide.)
+  5. Click "Commit changes".
+
+
+--------------------------------------------------------------
+STEP 3 -- sign in to Streamlit Community Cloud
+--------------------------------------------------------------
+  - Go to  https://share.streamlit.io
+  - Click "Continue with GitHub" and authorise it.
+
+
+--------------------------------------------------------------
+STEP 4 -- create the app
+--------------------------------------------------------------
+  1. Click "Create app"  >  "Deploy a public app from GitHub"
+     (the app URL is public, but it is just a link you share with the team;
+      you can also set a password -- see "Optional: password" below).
+  2. Repository:  pick  prospect-research-agent
+  3. Branch:  main
+  4. Main file path:  app.py
+  5. Click "Advanced settings" -> set Python version to 3.11 or 3.12.
+  6. Do NOT deploy yet -- first add the secrets (next step), or deploy and
+     add them right after; either works.
+
+
+--------------------------------------------------------------
+STEP 5 -- add your API keys as SECRETS (this is the safe bit)
+--------------------------------------------------------------
+In the app's settings on Streamlit Cloud, open "Secrets" and paste:
+
+    GEMINI_API_KEY = "your-gemini-key"
+    TAVILY_API_KEY = "your-tavily-key"
+    GROQ_API_KEY   = "your-groq-key"
+
+Save. These are stored encrypted and are never shown on the page or to users.
+(GROQ is optional but recommended -- it is the automatic fallback.)
+
+
+--------------------------------------------------------------
+STEP 6 -- deploy and share
+--------------------------------------------------------------
+  - Click "Deploy". First build takes a few minutes.
+  - You get a link like  https://prospect-research-agent.streamlit.app
+  - Send that link to the team. They open it, type a name, click Generate,
+    download the Word report.
+
+
+--------------------------------------------------------------
+OPTIONAL -- put a password on it
+--------------------------------------------------------------
+If you want only the team to use it (recommended), the simplest option is to
+add one shared password. Tell me and I will add a small password gate to
+app.py; you then put the password in secrets too, e.g.
+    APP_PASSWORD = "choose-something"
+
+
+--------------------------------------------------------------
+IMPORTANT -- COST / QUOTA (tell the team)
+--------------------------------------------------------------
+- The app runs on YOUR shared free-tier AI key.
+- Gemini free tier = about 20 reports per day across ALL users combined.
+  If several people test on the same day, it can hit the cap -- it will then
+  say "AI is busy / out of quota, try again later". That is expected on free.
+- Per Zhen Ming's steer, we are assuming NO budget, so this stays on free
+  tiers. If the team wants regular/volume use later, a small pay-per-use top-up
+  (cents per report) removes the cap -- a separate decision.
+- The Groq fallback gives a second free quota, which helps.
+
+
+--------------------------------------------------------------
+TAKING IT DOWN
+--------------------------------------------------------------
+When the trial is over, delete the app in Streamlit Cloud (and the GitHub
+repo). Then rotate your API keys so the old ones can no longer be used.
+==============================================================

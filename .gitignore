@@ -1,0 +1,18 @@
+# generated reports and research backups -- not part of the app
+output/
+
+# python cruft
+__pycache__/
+*.pyc
+
+# local run/test helpers (should never be committed; they may hold keys)
+run_test.ps1
+run_forrest.ps1
+run2.ps1
+result*.txt
+res_*.txt
+*.pdf
+
+# secrets -- never commit these
+.streamlit/secrets.toml
+*.env
