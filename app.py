@@ -108,6 +108,11 @@ def reset_chat():
         ss.pop(k, None)
 
 
+# ---------------------------------------------------------------- action bar (top)
+# Buttons for the current step are rendered HERE, near the top, so the control you
+# need is always visible without scrolling. The chat history renders below it.
+action_bar = st.container()
+
 # ---------------------------------------------------------------- render chat
 for role, text in ss.messages:
     with st.chat_message(role):
@@ -169,40 +174,44 @@ def run_research():
 
 
 # ---------------------------------------------------------------- steps
+# Button controls go in the top action_bar (always visible). Text entry uses the
+# docked chat_input at the bottom, which Streamlit requires there.
+
 if ss.step == "ask_name":
     val = st.chat_input("Type a company or person's name here, then press Enter")
     if val:
         say("user", val)
         ss.name = val
-        say("assistant", f"Got it: **{val}**. Is this a company or a person? Pick one below.")
+        say("assistant", f"Got it: **{val}**. Is this a company or a person? Choose above.")
         ss.step = "ask_type"
         st.rerun()
 
 elif ss.step == "ask_type":
-    st.write("**Is this a company or a person?**")
-    cols = st.columns(4)
-    choices = ["Company", "Individual", "Foundation", "Organisation"]
-    for c, label in zip(cols, choices):
-        if c.button(label, use_container_width=True):
-            say("user", label)
-            ss.entity_type = label.lower()
-            say("assistant", "Thanks. **Anything to narrow it down?** For example "
-                             "'the Sea Limited founder', or 'the Singapore company, not the US one'. "
-                             "Type it below, or click Skip.")
-            ss.step = "ask_context"
-            st.rerun()
+    with action_bar:
+        st.write("**Is this a company or a person?**")
+        cols = st.columns(4)
+        choices = ["Company", "Individual", "Foundation", "Organisation"]
+        for c, label in zip(cols, choices):
+            if c.button(label, use_container_width=True):
+                say("user", label)
+                ss.entity_type = label.lower()
+                say("assistant", "Thanks. **Anything to narrow it down?** For example "
+                                 "'the Sea Limited founder', or 'the Singapore company, not the US one'. "
+                                 "Type it in the box at the bottom, or click Skip above.")
+                ss.step = "ask_context"
+                st.rerun()
 
 elif ss.step == "ask_context":
-    val = st.chat_input("Add context here, or click Skip below")
-    skip = st.button("Skip")
-    if skip:
-        say("user", "(no extra context)")
-        ss.context = ""
-        say("assistant", f"Ready to research **{ss.name}** ({ss.entity_type}). "
-                         "Click Start research below. This uses one AI request.")
-        ss.step = "confirm"
-        st.rerun()
-    elif val:
+    with action_bar:
+        if st.button("Skip (no extra context)", type="primary"):
+            say("user", "(no extra context)")
+            ss.context = ""
+            say("assistant", f"Ready to research **{ss.name}** ({ss.entity_type}). "
+                             "Click Start research above. This uses one AI request.")
+            ss.step = "confirm"
+            st.rerun()
+    val = st.chat_input("Add context here, or click Skip above")
+    if val:
         if val.strip().lower() in ("skip", "no", "none"):
             ss.context = ""
             say("user", "(no extra context)")
@@ -210,70 +219,55 @@ elif ss.step == "ask_context":
             ss.context = val
             say("user", val)
         say("assistant", f"Ready to research **{ss.name}** ({ss.entity_type}). "
-                         "Click Start research below. This uses one AI request.")
+                         "Click Start research above. This uses one AI request.")
         ss.step = "confirm"
         st.rerun()
 
 elif ss.step == "confirm":
-    if st.button("Start research", type="primary"):
-        say("user", "Start research")
-        run_research()
-        st.rerun()
+    with action_bar:
+        if st.button("Start research", type="primary", use_container_width=True):
+            say("user", "Start research")
+            run_research()
+            st.rerun()
 
 elif ss.step == "busy_retry":
-    col1, col2 = st.columns(2)
-    if col1.button("Try again", type="primary"):
-        say("user", "Try again")
-        run_research()
-        st.rerun()
-    if col2.button("Start over with a new name"):
-        reset_chat()
-        st.rerun()
+    with action_bar:
+        col1, col2 = st.columns(2)
+        if col1.button("Try again", type="primary", use_container_width=True):
+            say("user", "Try again")
+            run_research()
+            st.rerun()
+        if col2.button("Start over with a new name", use_container_width=True):
+            reset_chat()
+            st.rerun()
 
 elif ss.step == "done":
-    conf = (ss.get("confidence") or "").lower()
-    identity = (ss.get("identity") or "")
-    ambiguous = any(w in identity.lower() for w in
-                    ("ambiguous", "could not confidently identify", "most likely", "most prominent match"))
-    if conf.startswith("low") or ambiguous:
-        st.warning(
-            "Low confidence or possible wrong match. The agent found limited or ambiguous "
-            "information. Check the 'Who was researched' line and the Research Gaps section in "
-            "the report, and consider re-running with more context (a role, company, or location).",
-            icon=":material/warning:",
-        )
-    if ss.report_path and Path(ss.report_path).exists():
-        with open(ss.report_path, "rb") as fh:
-            st.download_button(
-                "Download Word report",
-                data=fh.read(),
-                file_name=Path(ss.report_path).name,
-                mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                type="primary",
+    with action_bar:
+        conf = (ss.get("confidence") or "").lower()
+        identity = (ss.get("identity") or "")
+        ambiguous = any(w in identity.lower() for w in
+                        ("ambiguous", "could not confidently identify", "most likely", "most prominent match"))
+        if conf.startswith("low") or ambiguous:
+            st.warning(
+                "Low confidence or possible wrong match. The agent found limited or ambiguous "
+                "information. Check the 'Who was researched' line and the Research Gaps section in "
+                "the report, and consider re-running with more context (a role, company, or location).",
+                icon=":material/warning:",
             )
-    if st.button("Research another prospect"):
-        reset_chat()
-        st.rerun()
+        if ss.report_path and Path(ss.report_path).exists():
+            with open(ss.report_path, "rb") as fh:
+                st.download_button(
+                    "Download Word report",
+                    data=fh.read(),
+                    file_name=Path(ss.report_path).name,
+                    mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    type="primary",
+                    use_container_width=True,
+                )
+        if st.button("Research another prospect", use_container_width=True):
+            reset_chat()
+            st.rerun()
 
 
-# ---------------------------------------------------------------- auto-scroll to bottom
-# Streamlit resets scroll to the top on every rerun. Nudge it back to the bottom so
-# the latest message and the input stay in view (chat-app behaviour).
-import streamlit.components.v1 as components
-components.html(
-    """
-    <script>
-      const scrollToBottom = () => {
-        const doc = window.parent.document;
-        const main = doc.querySelector('section.main') || doc.scrollingElement || doc.body;
-        if (main) { main.scrollTo({ top: main.scrollHeight, behavior: 'smooth' }); }
-        window.parent.scrollTo({ top: doc.body.scrollHeight, behavior: 'smooth' });
-      };
-      // run a few times as the page finishes laying out
-      setTimeout(scrollToBottom, 100);
-      setTimeout(scrollToBottom, 350);
-      setTimeout(scrollToBottom, 700);
-    </script>
-    """,
-    height=0,
-)
+# Note: action buttons are pinned in the top action bar (always visible), so no
+# auto-scroll is needed -- the control you need is at the top on every rerun.
