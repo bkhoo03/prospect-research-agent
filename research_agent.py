@@ -74,6 +74,16 @@ SEARCH_DEPTH = "basic"             # "basic" (fast) or "advanced" (deeper, slowe
 MAX_RESULTS_PER_SEARCH = 4
 MAX_RESEARCH_CHARS = 45000         # cap the material sent to the model (speed + cost)
 
+# Singapore news outlets to prioritise for the news search. Global sources are
+# still allowed (we run a second, unrestricted news pass) so a global prospect
+# is not missed -- these are BOOSTED, not the only source.
+SG_NEWS_DOMAINS = [
+    "straitstimes.com", "businesstimes.com.sg", "channelnewsasia.com",
+    "todayonline.com", "mothership.sg", "zaobao.com.sg", "edgesingapore.com",
+]
+NEWS_TIME_RANGE = "month"          # bias news results to the last ~month
+NEWS_RESULTS = 5
+
 # The exact fields the template expects. Keep these names identical everywhere.
 FIELDS = [
     "legal_name", "hq_location", "country", "year_founded", "industry",
@@ -95,31 +105,60 @@ MULTILINE_FIELDS = {"recent_news", "sources"}
 # ----------------------------------------------------------------------
 # STEP 1 -- WEB RESEARCH
 # ----------------------------------------------------------------------
+def _collect(res, chunks, tag=""):
+    for r in res.get("results", []):
+        content = (r.get("content", "") or "")[:1500]
+        published = r.get("published_date", "") or ""
+        chunks.append(
+            f"SOURCE: {r.get('title','')}{(' ['+tag+']') if tag else ''}\n"
+            f"URL: {r.get('url','')}\n"
+            f"PUBLISHED: {published}\n"
+            f"CONTENT: {content}\n"
+        )
+
+
 def web_research(name: str, entity_type: str, tavily: TavilyClient) -> str:
-    """Run several targeted searches and return the combined findings as text."""
-    queries = [
+    """Gather findings: general profile/financial/people searches, plus a
+    dedicated RECENT NEWS pass that prioritises Singapore outlets (while still
+    allowing global sources so a global prospect is not missed)."""
+    chunks = []
+
+    # --- general background searches (not news-specific) ---
+    general = [
         f"{name} headquarters business activities revenue profile",
         f"{name} revenue net profit annual financial results",
         f"{name} founder CEO owners net worth wealth shareholdings",
         f"{name} philanthropy donations charitable giving causes",
-        f"{name} latest news 2024 2025 leadership IPO expansion CSR",
-    ][:SEARCHES_PER_RUN]
-
-    chunks = []
-    for q in queries:
+    ]
+    for q in general:
         print(f"  searching: {q}", flush=True)
         try:
             res = tavily.search(query=q, search_depth=SEARCH_DEPTH,
                                 max_results=MAX_RESULTS_PER_SEARCH)
-            for r in res.get("results", []):
-                content = (r.get("content", "") or "")[:1500]
-                chunks.append(
-                    f"SOURCE: {r.get('title','')}\n"
-                    f"URL: {r.get('url','')}\n"
-                    f"CONTENT: {content}\n"
-                )
+            _collect(res, chunks)
         except Exception as ex:
             print(f"    (search failed: {ex})", flush=True)
+
+    # --- RECENT NEWS, pass 1: Singapore outlets, last ~month ---
+    news_q = f"{name} latest news leadership funding expansion CSR philanthropy"
+    print(f"  news (SG outlets): {news_q}", flush=True)
+    try:
+        res = tavily.search(query=news_q, topic="news", time_range=NEWS_TIME_RANGE,
+                            include_domains=SG_NEWS_DOMAINS,
+                            search_depth=SEARCH_DEPTH, max_results=NEWS_RESULTS)
+        _collect(res, chunks, tag="SG NEWS")
+    except Exception as ex:
+        print(f"    (SG news search failed: {ex})", flush=True)
+
+    # --- RECENT NEWS, pass 2: general/global, last ~month ---
+    print(f"  news (global): {news_q}", flush=True)
+    try:
+        res = tavily.search(query=news_q, topic="news", time_range=NEWS_TIME_RANGE,
+                            search_depth=SEARCH_DEPTH, max_results=NEWS_RESULTS)
+        _collect(res, chunks, tag="RECENT NEWS")
+    except Exception as ex:
+        print(f"    (global news search failed: {ex})", flush=True)
+
     return "\n---\n".join(chunks)
 
 

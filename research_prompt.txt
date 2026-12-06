@@ -76,12 +76,17 @@ AFFINITY:
 - sutd_relevance: how the prospect's interests connect to SUTD's mission
   (technology, AI, engineering, design, education, sustainability, entrepreneurship)
 
-- recent_news: 3-6 dated, recent developments, most recent first, each with a source.
+- recent_news: 3-6 dated, recent developments, MOST RECENT FIRST. Use the PUBLISHED
+  dates in the research material to order them and to show how fresh each item is.
+  PRIORITISE the most recent items and any marked [SG NEWS] or [RECENT NEWS]; lead
+  with Singapore-relevant developments where they exist, then notable global news.
   Favour leadership changes, IPOs/liquidity events, expansion, milestones, CSR/ESG
   announcements, major AI initiatives.
+  If the material has little genuinely recent news, say so briefly rather than
+  padding with old items.
   FORMAT: return as a SINGLE STRING with each item on its OWN LINE (separated by a
   newline "\n"). Start each line with "- " and the date, e.g.
-  "- 2026-03: Reported record FY2025 profit (Source: StockTitan)".
+  "- 2026-03: Reported record FY2025 profit (Source: The Straits Times)".
 - sources: the list of sources you relied on, numbered, ONE PER LINE, each on its own
   line separated by a newline "\n". FORMAT each line as:
   "1. <Title / publisher> -- <URL> (accessed <today's date>)".
