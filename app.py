@@ -254,3 +254,26 @@ elif ss.step == "done":
     if st.button("Research another prospect"):
         reset_chat()
         st.rerun()
+
+
+# ---------------------------------------------------------------- auto-scroll to bottom
+# Streamlit resets scroll to the top on every rerun. Nudge it back to the bottom so
+# the latest message and the input stay in view (chat-app behaviour).
+import streamlit.components.v1 as components
+components.html(
+    """
+    <script>
+      const scrollToBottom = () => {
+        const doc = window.parent.document;
+        const main = doc.querySelector('section.main') || doc.scrollingElement || doc.body;
+        if (main) { main.scrollTo({ top: main.scrollHeight, behavior: 'smooth' }); }
+        window.parent.scrollTo({ top: doc.body.scrollHeight, behavior: 'smooth' });
+      };
+      // run a few times as the page finishes laying out
+      setTimeout(scrollToBottom, 100);
+      setTimeout(scrollToBottom, 350);
+      setTimeout(scrollToBottom, 700);
+    </script>
+    """,
+    height=0,
+)
