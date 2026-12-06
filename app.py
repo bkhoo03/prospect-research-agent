@@ -19,6 +19,7 @@ import os
 from pathlib import Path
 
 import streamlit as st
+import streamlit.components.v1 as components
 import research_agent as ra
 
 
@@ -273,22 +274,30 @@ elif ss.step == "done":
 
 
 # ---------------------------------------------------------------- auto-scroll
-# Keep the newest content in view: on every rerun, scroll the page to the bottom
-# so the latest message and its action buttons are always visible.
-st.markdown(
-    """
-    <div id="scroll-anchor"></div>
+# Keep the newest content in view. Each rerun (e.g. after clicking Skip) resets
+# the page to the top, so we repeatedly nudge it back to the bottom for a short
+# window while Streamlit's layout settles, then stop once we are actually there.
+# The nonce makes this a fresh component on every rerun so the script re-fires.
+_scroll_nonce = len(ss.messages) + hash(ss.step) % 100000
+components.html(
+    f"""
     <script>
-      const scrollToBottom = () => {
-        const doc = window.parent.document;
-        const main = doc.querySelector('section.main') || doc.scrollingElement || doc.body;
-        if (main) { main.scrollTo({ top: main.scrollHeight, behavior: 'smooth' }); }
-        window.parent.scrollTo({ top: doc.body.scrollHeight, behavior: 'smooth' });
-      };
-      scrollToBottom();
-      setTimeout(scrollToBottom, 150);
-      setTimeout(scrollToBottom, 400);
+      const nonce = "{_scroll_nonce}";
+      const doc = window.parent.document;
+      const target = doc.querySelector('section.main') || doc.scrollingElement || doc.body;
+      let ticks = 0;
+      const jump = () => {{
+        if (!target) return;
+        target.scrollTo({{ top: target.scrollHeight, behavior: 'auto' }});
+      }};
+      // Nudge every 100ms for ~2s, covering the window while content/layout loads.
+      const timer = setInterval(() => {{
+        jump();
+        ticks += 1;
+        if (ticks > 20) clearInterval(timer);
+      }}, 100);
+      jump();
     </script>
     """,
-    unsafe_allow_html=True,
+    height=0,
 )
