@@ -136,24 +136,46 @@ def run_research():
     extra = ss.context.strip()
     with st.chat_message("assistant"):
         with st.status("Researching...", expanded=True) as status:
+            # HONEST progress bar: it advances only on real completed work, never
+            # on a timer. There are TOTAL_SEARCHES web searches (one notch each),
+            # then the model-extraction stage, then the template-build stage.
+            # The bar may legitimately sit still during the long model call; the
+            # label makes that wait explicit.
+            total_steps = ra.TOTAL_SEARCHES + 2   # searches + model stage + build stage
+            label_box = st.empty()
+            bar = st.progress(0.0)
+
+            def _set(done_steps, text):
+                label_box.write(text)
+                bar.progress(min(done_steps / total_steps, 1.0))
+
+            def on_search(done, total, _stage):
+                # fires after each completed search (done = 1..total)
+                _set(done, f"Searching the web ({done} of {total})...")
+
             try:
-                st.write("Searching the live web...")
+                _set(0, "Searching the web (0 of %d)..." % ra.TOTAL_SEARCHES)
                 from tavily import TavilyClient
                 tavily = TavilyClient(api_key=TAVILY_KEY)
-                research_text = ra.web_research(name, etype, tavily)
+                research_text = ra.web_research(name, etype, tavily, progress=on_search)
                 if not research_text.strip():
                     status.update(label="No web results", state="error")
                     say("assistant", "I could not find web results for that. Try a different name, "
                                      "or add some context.")
                     ss.step = "ask_name"
                     return
-                st.write("Drafting the report fields...")
+                # Model-extraction stage. The bar holds here (the single model call
+                # has no sub-progress); the label tells the user to expect a wait.
+                _set(ra.TOTAL_SEARCHES,
+                     "Waiting for the AI model - this can take up to ~2 minutes...")
                 prompt = ra.build_prompt(name, etype, research_text)
                 if extra:
                     prompt += f"\n\nEXTRA CONTEXT FROM THE REQUESTER (use to disambiguate): {extra}\n"
                 data, provenance = ra.extract_fields(prompt, GEMINI_KEY, GROQ_KEY or None)
-                st.write("Building the Word document...")
+                # Template-build stage (fast).
+                _set(ra.TOTAL_SEARCHES + 1, "Building the Word document...")
                 ss.report_path = ra.fill_template(name, etype, data, provenance)
+                _set(total_steps, "Finishing up...")
                 status.update(label="Done", state="complete")
             except ra.ModelBusyError:
                 status.update(label="AI busy / out of quota", state="error")

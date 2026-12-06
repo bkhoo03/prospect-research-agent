@@ -117,11 +117,31 @@ def _collect(res, chunks, tag=""):
         )
 
 
-def web_research(name: str, entity_type: str, tavily: TavilyClient) -> str:
+# Total number of sequential web searches web_research() runs per prospect.
+# (4 general background queries + 1 Singapore news pass + 1 global news pass.)
+# The UI uses this to size the progress bar's search phase.
+TOTAL_SEARCHES = 6
+
+
+def web_research(name: str, entity_type: str, tavily: TavilyClient,
+                 progress=None) -> str:
     """Gather findings: general profile/financial/people searches, plus a
     dedicated RECENT NEWS pass that prioritises Singapore outlets (while still
-    allowing global sources so a global prospect is not missed)."""
+    allowing global sources so a global prospect is not missed).
+
+    progress: optional callback invoked AFTER each of the TOTAL_SEARCHES
+    searches completes, as progress(done, total, label) where `done` is the
+    number of searches finished so far (1..TOTAL_SEARCHES), `total` is
+    TOTAL_SEARCHES, and `label` is a short stage description. When None, the
+    function behaves exactly as before (CLI path is unchanged)."""
     chunks = []
+    done = 0
+
+    def _advance(label):
+        nonlocal done
+        done += 1
+        if progress is not None:
+            progress(done, TOTAL_SEARCHES, label)
 
     # --- general background searches (not news-specific) ---
     general = [
@@ -138,6 +158,7 @@ def web_research(name: str, entity_type: str, tavily: TavilyClient) -> str:
             _collect(res, chunks)
         except Exception as ex:
             print(f"    (search failed: {ex})", flush=True)
+        _advance("background")
 
     # --- RECENT NEWS, pass 1: Singapore outlets, last ~month ---
     news_q = f"{name} latest news leadership funding expansion CSR philanthropy"
@@ -149,6 +170,7 @@ def web_research(name: str, entity_type: str, tavily: TavilyClient) -> str:
         _collect(res, chunks, tag="SG NEWS")
     except Exception as ex:
         print(f"    (SG news search failed: {ex})", flush=True)
+    _advance("Singapore news")
 
     # --- RECENT NEWS, pass 2: general/global, last ~month ---
     print(f"  news (global): {news_q}", flush=True)
@@ -158,6 +180,7 @@ def web_research(name: str, entity_type: str, tavily: TavilyClient) -> str:
         _collect(res, chunks, tag="RECENT NEWS")
     except Exception as ex:
         print(f"    (global news search failed: {ex})", flush=True)
+    _advance("global news")
 
     return "\n---\n".join(chunks)
 
