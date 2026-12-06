@@ -282,19 +282,37 @@ _scroll_nonce = len(ss.messages) + hash(ss.step) % 100000
 components.html(
     f"""
     <script>
-      const nonce = "{_scroll_nonce}";
-      const doc = window.parent.document;
-      const target = doc.querySelector('section.main') || doc.scrollingElement || doc.body;
-      let ticks = 0;
+      // nonce {_scroll_nonce} forces this component to re-run each rerun
       const jump = () => {{
-        if (!target) return;
-        target.scrollTo({{ top: target.scrollHeight, behavior: 'auto' }});
+        // Walk up through parent frames (the component lives in a nested iframe);
+        // scroll every candidate container in each reachable document.
+        let w = window;
+        for (let depth = 0; depth < 5 && w; depth++) {{
+          let d;
+          try {{ d = w.document; }} catch (e) {{ break; }}  // cross-origin: stop
+          if (d) {{
+            const cands = [
+              d.scrollingElement,
+              d.documentElement,
+              d.body,
+              d.querySelector('section.main'),
+              d.querySelector('[data-testid="stAppViewContainer"]'),
+              d.querySelector('[data-testid="stMain"]'),
+            ];
+            for (const el of cands) {{
+              if (el && el.scrollHeight > el.clientHeight) {{
+                el.scrollTop = el.scrollHeight;
+              }}
+            }}
+          }}
+          if (w.parent === w) break;
+          w = w.parent;
+        }}
       }};
-      // Nudge every 100ms for ~2s, covering the window while content/layout loads.
+      let ticks = 0;
       const timer = setInterval(() => {{
         jump();
-        ticks += 1;
-        if (ticks > 20) clearInterval(timer);
+        if (++ticks > 25) clearInterval(timer);  // ~2.5s window
       }}, 100);
       jump();
     </script>
