@@ -108,15 +108,18 @@ def reset_chat():
         ss.pop(k, None)
 
 
-# ---------------------------------------------------------------- action bar (top)
-# Buttons for the current step are rendered HERE, near the top, so the control you
-# need is always visible without scrolling. The chat history renders below it.
-action_bar = st.container()
-
 # ---------------------------------------------------------------- render chat
+# Newest content flows DOWNWARD: the chat history renders first, then the action
+# bar sits directly beneath the latest message, so the control you need is always
+# the last thing on the page. A small script keeps the view scrolled to the bottom.
 for role, text in ss.messages:
     with st.chat_message(role):
         st.markdown(text)
+
+# ---------------------------------------------------------------- action bar (bottom)
+# Buttons for the current step render HERE, just below the most recent message, so
+# the conversation and its controls read top-to-bottom like a normal chat.
+action_bar = st.container()
 
 
 # ---------------------------------------------------------------- research (the one AI call)
@@ -174,15 +177,15 @@ def run_research():
 
 
 # ---------------------------------------------------------------- steps
-# Button controls go in the top action_bar (always visible). Text entry uses the
-# docked chat_input at the bottom, which Streamlit requires there.
+# Button controls go in the bottom action_bar (just below the latest message).
+# Text entry uses the docked chat_input at the bottom, which Streamlit requires there.
 
 if ss.step == "ask_name":
     val = st.chat_input("Type a company or person's name here, then press Enter")
     if val:
         say("user", val)
         ss.name = val
-        say("assistant", f"Got it: **{val}**. Is this a company or a person? Choose above.")
+        say("assistant", f"Got it: **{val}**. Is this a company or a person? Choose below.")
         ss.step = "ask_type"
         st.rerun()
 
@@ -197,7 +200,7 @@ elif ss.step == "ask_type":
                 ss.entity_type = label.lower()
                 say("assistant", "Thanks. **Anything to narrow it down?** For example "
                                  "'the Sea Limited founder', or 'the Singapore company, not the US one'. "
-                                 "Type it in the box at the bottom, or click Skip above.")
+                                 "Type it in the box at the bottom, or click Skip below.")
                 ss.step = "ask_context"
                 st.rerun()
 
@@ -207,10 +210,10 @@ elif ss.step == "ask_context":
             say("user", "(no extra context)")
             ss.context = ""
             say("assistant", f"Ready to research **{ss.name}** ({ss.entity_type}). "
-                             "Click Start research above. This uses one AI request.")
+                             "Click Start research below. This uses one AI request.")
             ss.step = "confirm"
             st.rerun()
-    val = st.chat_input("Add context here, or click Skip above")
+    val = st.chat_input("Add context here, or click Skip below")
     if val:
         if val.strip().lower() in ("skip", "no", "none"):
             ss.context = ""
@@ -219,7 +222,7 @@ elif ss.step == "ask_context":
             ss.context = val
             say("user", val)
         say("assistant", f"Ready to research **{ss.name}** ({ss.entity_type}). "
-                         "Click Start research above. This uses one AI request.")
+                         "Click Start research below. This uses one AI request.")
         ss.step = "confirm"
         st.rerun()
 
@@ -269,5 +272,23 @@ elif ss.step == "done":
             st.rerun()
 
 
-# Note: action buttons are pinned in the top action bar (always visible), so no
-# auto-scroll is needed -- the control you need is at the top on every rerun.
+# ---------------------------------------------------------------- auto-scroll
+# Keep the newest content in view: on every rerun, scroll the page to the bottom
+# so the latest message and its action buttons are always visible.
+st.markdown(
+    """
+    <div id="scroll-anchor"></div>
+    <script>
+      const scrollToBottom = () => {
+        const doc = window.parent.document;
+        const main = doc.querySelector('section.main') || doc.scrollingElement || doc.body;
+        if (main) { main.scrollTo({ top: main.scrollHeight, behavior: 'smooth' }); }
+        window.parent.scrollTo({ top: doc.body.scrollHeight, behavior: 'smooth' });
+      };
+      scrollToBottom();
+      setTimeout(scrollToBottom, 150);
+      setTimeout(scrollToBottom, 400);
+    </script>
+    """,
+    unsafe_allow_html=True,
+)
