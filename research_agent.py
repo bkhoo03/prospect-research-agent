@@ -5,19 +5,22 @@ Takes a company/person name, researches it on the live web, and fills the
 SUTD Prospect Research Report Word template.
 
 Pipeline:
-    name --> web search (Tavily) --> extract into fields (Gemini, Groq fallback) --> fill .docx
+    name --> web search (Tavily) --> extract into fields (OpenRouter, then Gemini,
+    then Groq -- all free) --> fill .docx
 
 Free to test:
-    - Google Gemini  : free tier API key  (https://aistudio.google.com/apikey)
+    - OpenRouter     : free tier API key, strong primary model (https://openrouter.ai/keys)
+    - Google Gemini  : free tier API key, fallback  (https://aistudio.google.com/apikey)
     - Tavily search  : 1,000 free searches/month, no card (https://app.tavily.com)
     - Groq (OPTIONAL): free fallback model (https://console.groq.com) -- used only
-                       if Gemini is busy or out of its 20/day free quota.
+                       if OpenRouter and Gemini are busy or out of quota.
 
 Anti-waste design:
     - No automatic retries, so a failed model call costs exactly 1 request, not 3-4.
     - The web research is saved to disk BEFORE the model call, so if the model is
       busy you do not lose it -- just re-run later.
-    - If GROQ_API_KEY is set, a Gemini outage/quota error auto-falls back to Groq.
+    - Providers are tried in order (OpenRouter -> Gemini -> Groq); a busy/quota
+      error on one auto-falls through to the next, each tried exactly once.
 
 Usage:
     python research_agent.py "Sea Limited"
@@ -36,6 +39,7 @@ from pathlib import Path
 
 # ----- third-party libraries (see requirements.txt) -----
 try:
+    import requests   # used for the OpenRouter REST call (OpenAI-compatible)
     from tavily import TavilyClient
     import google.generativeai as genai
     from docx import Document
@@ -66,6 +70,15 @@ else:
     TEMPLATE_PATH = HERE.parent / _TEMPLATE_NAME
 OUTPUT_DIR = HERE / "output"
 PROMPT_PATH = HERE / "research_prompt.txt"
+
+# OpenRouter is the PRIMARY extractor: an OpenAI-compatible API (openrouter.ai)
+# that hosts several strong FREE models (ids suffixed ":free"). The free lineup
+# rotates over time and each free model is rate-limited, so the default is a
+# single constant you can swap without touching any other code. To change the
+# model, just edit OPENROUTER_MODEL below to another ":free" id from
+# https://openrouter.ai/models?max_price=0 . Keep the ":free" suffix (no paid spend).
+OPENROUTER_MODEL = "deepseek/deepseek-chat-v3.1:free"  # strong, instruction-following, JSON-capable FREE model
+OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 
 GEMINI_MODEL = "gemini-flash-latest"   # stable alias to the current free-tier flash model; use "gemini-pro-latest" for deeper work
 GROQ_MODEL = "openai/gpt-oss-120b"     # free Groq model used only as a fallback
@@ -283,6 +296,42 @@ def _is_busy(ex: Exception) -> bool:
     ))
 
 
+def call_openrouter(prompt: str, api_key: str) -> tuple[dict, dict]:
+    """One OpenRouter call (the PRIMARY extractor, a strong FREE model). NO
+    automatic retries -- a failure costs exactly 1 request. Uses the
+    OpenAI-compatible Chat Completions REST endpoint and requests JSON output.
+    ANY failure (network, auth, rate limit, bad model, parse error) becomes a
+    clean ModelBusyError so extract_fields falls through to the next provider
+    instead of crashing. OpenRouter is never trimmed (it gets the full prompt).
+    Returns (fields, provenance)."""
+    try:
+        resp = requests.post(
+            f"{OPENROUTER_BASE_URL}/chat/completions",
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json",
+            },
+            json={
+                "model": OPENROUTER_MODEL,
+                "messages": [{"role": "user", "content": prompt}],
+                "temperature": 0.2,
+                "response_format": {"type": "json_object"},
+            },
+            timeout=120,
+        )
+        resp.raise_for_status()
+        body = resp.json()
+        content = body["choices"][0]["message"]["content"]
+        provenance = {"provider": "OpenRouter", "model": OPENROUTER_MODEL, "trimmed": False}
+        return parse_json_fields(content), provenance
+    except ModelBusyError:
+        raise
+    except Exception as ex:
+        # Treat EVERY OpenRouter failure as a clean "busy" condition so the app
+        # never crashes and orchestration falls through to Gemini/Groq.
+        raise ModelBusyError("OpenRouter call failed: " + str(ex)[:200]) from ex
+
+
 def call_gemini(prompt: str, api_key: str) -> tuple[dict, dict]:
     """One Gemini call. NO automatic retries -- a failure costs exactly 1 request.
     Returns (fields, provenance). Provenance records the provider + model that
@@ -304,11 +353,22 @@ def call_gemini(prompt: str, api_key: str) -> tuple[dict, dict]:
         raise ModelBusyError("Gemini call failed: " + str(ex)[:200]) from ex
 
 
-# Groq free tier has a tokens-per-minute cap (~8k). Trim the prompt that goes to
-# Groq so input + requested output stay under it. ~3.5 chars/token, so keep the
-# whole prompt well under ~5000 tokens of input to leave room for the answer.
-GROQ_MAX_PROMPT_CHARS = 9000      # ~2600 input tokens, leaving room for output under 8k TPM
-GROQ_MAX_OUTPUT_TOKENS = 5000     # enough to finish the full JSON schema
+# Groq free tier has a tokens-per-minute cap (~8000 tokens, input + output
+# combined). The old 9000-char trim gutted the research and produced near-empty
+# fallback reports, so loosen it while staying safely under the free TPM.
+#
+# Arithmetic (~3.5 chars/token):
+#   TPM budget (free)            ~= 8000 tokens (input + output)
+#   reserved output              =  3000 tokens  (GROQ_MAX_OUTPUT_TOKENS below)
+#   -> input budget              =  8000 - 3000 = 5000 tokens
+#   safety margin (~12%)         -> cap input at ~4300 tokens
+#   char budget = 4300 * 3.5     ~= 15050 chars  -> round down to 15000
+#   check: input 15000/3.5 ~= 4286 tok + 3000 out = ~7286 tok  < 8000  (OK)
+# The full FIELDS JSON (32 keys, mostly short-to-medium values) finishes well
+# within 3000 output tokens, so lowering the reserve from 5000 is safe and buys
+# ~6000 more chars of research for the fallback report.
+GROQ_MAX_PROMPT_CHARS = 15000     # ~4300 input tokens; input+output stays under the ~8k free TPM
+GROQ_MAX_OUTPUT_TOKENS = 3000     # comfortably finishes the full FIELDS JSON schema
 
 
 def call_groq(prompt: str, api_key: str) -> tuple[dict, dict]:
@@ -343,32 +403,53 @@ def call_groq(prompt: str, api_key: str) -> tuple[dict, dict]:
         raise ModelBusyError("Groq fallback failed: " + str(ex)[:200]) from ex
 
 
-def extract_fields(prompt: str, gemini_key: str, groq_key: str | None) -> tuple[dict, dict]:
+def extract_fields(prompt: str, gemini_key: str, groq_key: str | None,
+                   openrouter_key: str | None = None) -> tuple[dict, dict]:
     """
-    Try Gemini first. If it is busy/rate-limited/out of quota AND a Groq key is
-    available, fall back to Groq. Each provider is tried ONCE (no retry storms).
+    Try providers in order of best FREE quality: OpenRouter first, then Gemini,
+    then Groq. Each provider is tried ONCE (no retry storms); a busy / quota /
+    error response on one falls through to the next. A provider whose key is
+    missing (or whose library is unavailable) is simply skipped, never crashed.
+    If every available provider is busy/out of quota, a single ModelBusyError is
+    raised with a clear message.
     Returns (fields, provenance): provenance names the provider + model that
-    answered and whether the research was trimmed to fit the free fallback.
+    answered and whether the research was trimmed to fit a free limit.
     """
-    try:
-        print("  trying Gemini ...", flush=True)
-        return call_gemini(prompt, gemini_key)
-    except ModelBusyError as ex:
-        print(f"  Gemini unavailable (busy / quota): {str(ex)[:120]}", flush=True)
-        if groq_key and HAVE_GROQ:
+    last_error = None
+
+    # 1) OpenRouter -- primary, best free quality (skipped if no key).
+    if openrouter_key:
+        try:
+            print("  trying OpenRouter ...", flush=True)
+            return call_openrouter(prompt, openrouter_key)
+        except ModelBusyError as ex:
+            print(f"  OpenRouter unavailable (busy / quota): {str(ex)[:120]}", flush=True)
+            last_error = ex
+
+    # 2) Gemini -- free tier (skipped if no key).
+    if gemini_key:
+        try:
+            print("  trying Gemini ...", flush=True)
+            return call_gemini(prompt, gemini_key)
+        except ModelBusyError as ex:
+            print(f"  Gemini unavailable (busy / quota): {str(ex)[:120]}", flush=True)
+            last_error = ex
+
+    # 3) Groq -- free fallback (skipped if no key or library).
+    if groq_key and HAVE_GROQ:
+        try:
             print("  falling back to Groq ...", flush=True)
-            try:
-                return call_groq(prompt, groq_key)
-            except ModelBusyError as ex2:
-                raise ModelBusyError(
-                    "Both Gemini and Groq are busy / out of quota. "
-                    "Try again later. Last error: " + str(ex2)[:150]
-                ) from ex2
-        raise ModelBusyError(
-            "Gemini is busy or out of free-tier quota (20 requests/day). "
-            "Try again later, or set a GROQ_API_KEY for an automatic fallback. "
-            "Original error: " + str(ex)[:150]
-        ) from ex
+            return call_groq(prompt, groq_key)
+        except ModelBusyError as ex:
+            print(f"  Groq unavailable (busy / quota): {str(ex)[:120]}", flush=True)
+            last_error = ex
+
+    raise ModelBusyError(
+        "All configured free AI providers are busy or out of quota "
+        "(OpenRouter, Gemini, Groq). Try again later, or add another free "
+        "API key for more fallback capacity. "
+        "Last error: " + (str(last_error)[:150] if last_error else "no provider key configured")
+    ) from last_error
 
 
 # ----------------------------------------------------------------------
@@ -650,9 +731,11 @@ def main():
     gemini_key = os.environ.get("GEMINI_API_KEY")
     tavily_key = os.environ.get("TAVILY_API_KEY")
     groq_key = os.environ.get("GROQ_API_KEY")  # optional fallback
-    if not gemini_key or not tavily_key:
+    openrouter_key = os.environ.get("OPENROUTER_API_KEY")  # optional primary extractor
+    if not tavily_key or not (openrouter_key or gemini_key):
         print("Set your API keys first (see README.md). Needed:")
-        print("  GEMINI_API_KEY   and   TAVILY_API_KEY")
+        print("  TAVILY_API_KEY   and   at least one AI key:")
+        print("  OPENROUTER_API_KEY (recommended primary)  or  GEMINI_API_KEY")
         print("  (optional)  GROQ_API_KEY  for an automatic fallback")
         sys.exit(1)
 
@@ -677,7 +760,7 @@ def main():
     print("Step 2/3  extracting into report fields ...", flush=True)
     prompt = build_prompt(args.name, args.type, research_text)
     try:
-        data, provenance = extract_fields(prompt, gemini_key, groq_key)
+        data, provenance = extract_fields(prompt, gemini_key, groq_key, openrouter_key)
     except ModelBusyError as ex:
         print("\n-- COULD NOT GENERATE RIGHT NOW --", flush=True)
         print(str(ex), flush=True)

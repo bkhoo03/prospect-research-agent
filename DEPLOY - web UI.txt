@@ -65,12 +65,17 @@ STEP 5 -- add your API keys as SECRETS (this is the safe bit)
 --------------------------------------------------------------
 In the app's settings on Streamlit Cloud, open "Secrets" and paste:
 
-    GEMINI_API_KEY = "your-gemini-key"
-    TAVILY_API_KEY = "your-tavily-key"
-    GROQ_API_KEY   = "your-groq-key"
+    OPENROUTER_API_KEY = "your-openrouter-key"
+    GEMINI_API_KEY     = "your-gemini-key"
+    TAVILY_API_KEY     = "your-tavily-key"
+    GROQ_API_KEY       = "your-groq-key"
 
 Save. These are stored encrypted and are never shown on the page or to users.
-(GROQ is optional but recommended -- it is the automatic fallback.)
+
+Get a free OPENROUTER_API_KEY at  https://openrouter.ai/keys  (sign up free,
+no card). It is the PRIMARY free AI engine. GEMINI_API_KEY is the fallback --
+you need at least one of the two. GROQ is optional but recommended as a further
+automatic fallback. TAVILY_API_KEY is required (the web search).
 
 
 --------------------------------------------------------------
@@ -94,14 +99,16 @@ app.py; you then put the password in secrets too, e.g.
 --------------------------------------------------------------
 IMPORTANT -- COST / QUOTA (tell the team)
 --------------------------------------------------------------
-- The app runs on YOUR shared free-tier AI key.
-- Gemini free tier = about 20 reports per day across ALL users combined.
-  If several people test on the same day, it can hit the cap -- it will then
-  say "AI is busy / out of quota, try again later". That is expected on free.
+- The app runs on YOUR shared free-tier AI keys.
+- It uses a free OpenRouter model first, then Gemini, then Groq -- all free
+  tiers. Each free tier is rate-limited and shared across ALL users combined,
+  so on a busy day it can still say "AI is busy / out of quota, try again
+  later". That is expected on free.
+- Gemini free tier alone = about 20 reports per day; OpenRouter and Groq add
+  more free capacity, and the agent falls through from one to the next.
 - Per Zhen Ming's steer, we are assuming NO budget, so this stays on free
   tiers. If the team wants regular/volume use later, a small pay-per-use top-up
   (cents per report) removes the cap -- a separate decision.
-- The Groq fallback gives a second free quota, which helps.
 
 
 --------------------------------------------------------------

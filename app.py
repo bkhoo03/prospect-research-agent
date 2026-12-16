@@ -32,6 +32,7 @@ def _get_key(name: str) -> str:
     return os.environ.get(name, "")
 
 
+OPENROUTER_KEY = _get_key("OPENROUTER_API_KEY")
 GEMINI_KEY = _get_key("GEMINI_API_KEY")
 TAVILY_KEY = _get_key("TAVILY_API_KEY")
 GROQ_KEY = _get_key("GROQ_API_KEY")
@@ -78,8 +79,10 @@ with st.expander("About this tool (please read)", expanded=False):
         "- It searches the live web and drafts a report you can **download as Word**.\n"
         "- **Every claim carries a source. Please verify before use.**\n"
         "- **Cost note:** per current guidance there is **no budget for an external AI service**, "
-        "so this runs on a **free AI tier** (Google Gemini). There is a shared limit of about "
-        "**20 reports per day** across everyone. If it says the AI is busy, try again later."
+        "so this runs entirely on **free AI tiers** (an OpenRouter free model as the primary "
+        "engine, with Google Gemini and Groq as free fallbacks). Free tiers are rate-limited and "
+        "shared across everyone, so capacity is experimental. If it says the AI is busy, try again "
+        "later -- your inputs are kept. **Always verify the sources before use.**"
     )
 
 # ---------------------------------------------------------------- state
@@ -126,9 +129,10 @@ action_bar = st.container()
 
 # ---------------------------------------------------------------- research (the one AI call)
 def run_research():
-    if not GEMINI_KEY or not TAVILY_KEY:
+    if not TAVILY_KEY or not (OPENROUTER_KEY or GEMINI_KEY):
         say("assistant", ":red[API keys are not configured on this app. The administrator "
-                         "must add GEMINI_API_KEY and TAVILY_API_KEY in the app secrets.]")
+                         "must add TAVILY_API_KEY and at least one AI key "
+                         "(OPENROUTER_API_KEY or GEMINI_API_KEY) in the app secrets.]")
         ss.step = "ask_name"
         return
     name = ss.name.strip()
@@ -171,7 +175,8 @@ def run_research():
                 prompt = ra.build_prompt(name, etype, research_text)
                 if extra:
                     prompt += f"\n\nEXTRA CONTEXT FROM THE REQUESTER (use to disambiguate): {extra}\n"
-                data, provenance = ra.extract_fields(prompt, GEMINI_KEY, GROQ_KEY or None)
+                data, provenance = ra.extract_fields(
+                    prompt, GEMINI_KEY or None, GROQ_KEY or None, OPENROUTER_KEY or None)
                 # Template-build stage (fast).
                 _set(ra.TOTAL_SEARCHES + 1, "Building the Word document...")
                 ss.report_path = ra.fill_template(name, etype, data, provenance)

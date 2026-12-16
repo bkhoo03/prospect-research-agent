@@ -6,15 +6,17 @@ and it fills the SUTD Prospect Research Report Word template.
 
 It is for the RESEARCH report only (not due diligence / compliance).
 
-Pipeline:  name -> web search (Tavily) -> extract (Gemini) -> Word file
+Pipeline:  name -> web search (Tavily) -> extract (OpenRouter, then Gemini,
+           then Groq -- all free) -> Word file
 
 
 --------------------------------------------------------------
 WHAT YOU NEED (all free to test)
 --------------------------------------------------------------
 1. Python 3.10 or newer, installed on the PC.
-2. A Google Gemini API key   (free tier)
-3. A Tavily API key          (free tier, 1,000 searches/month, no card)
+2. An OpenRouter API key     (free tier -- the recommended primary AI engine)
+3. A Google Gemini API key   (free tier -- fallback; you need OpenRouter OR Gemini)
+4. A Tavily API key          (free tier, 1,000 searches/month, no card)
 
 
 --------------------------------------------------------------
@@ -29,10 +31,20 @@ STEP 1 -- Install Python (if not already)
 --------------------------------------------------------------
 STEP 2 -- Get the two free API keys
 --------------------------------------------------------------
-GEMINI (the AI model that writes the report):
+OPENROUTER (the PRIMARY AI model that writes the report -- strongest free option):
+  1. Go to  https://openrouter.ai  and sign up (free, no card).
+  2. Open  https://openrouter.ai/keys  and click "Create Key". Copy the key.
+  3. The default model is a FREE one (id ends in ":free"). To change it later,
+     edit OPENROUTER_MODEL near the top of research_agent.py to another free id
+     from  https://openrouter.ai/models?max_price=0 .
+
+GEMINI (fallback AI model -- used if OpenRouter is busy):
   1. Go to  https://aistudio.google.com/apikey
   2. Sign in with a Google account.
   3. Click "Create API key". Copy the key.
+
+(You need at least ONE of OpenRouter or Gemini; setting both gives more free
+ capacity, since the agent falls through from one to the next.)
 
 TAVILY (the web search):
   1. Go to  https://app.tavily.com
@@ -52,11 +64,14 @@ Open PowerShell, go to this folder, and run:
 --------------------------------------------------------------
 STEP 4 -- Put your API keys into the session
 --------------------------------------------------------------
-In the SAME PowerShell window, paste these two lines (with your real keys):
+In the SAME PowerShell window, paste these lines (with your real keys):
 
+   $env:OPENROUTER_API_KEY = "paste-your-openrouter-key-here"
    $env:GEMINI_API_KEY = "paste-your-gemini-key-here"
    $env:TAVILY_API_KEY = "paste-your-tavily-key-here"
 
+(OPENROUTER_API_KEY is the primary engine; GEMINI_API_KEY is the fallback. You
+ need at least one of the two, plus TAVILY_API_KEY.)
 (These last only for this window. To set them permanently, use
  Windows "Edit environment variables for your account".)
 
@@ -77,15 +92,16 @@ The finished Word report appears in the  output  folder in this directory.
 TROUBLESHOOTING
 --------------------------------------------------------------
 - "Missing a library"        -> re-run  pip install -r requirements.txt
-- "Set your API keys first"  -> redo STEP 4 in the same window
+- "Set your API keys first"  -> redo STEP 4 in the same window (need TAVILY
+                                plus OPENROUTER or GEMINI)
 - "No web results"           -> check internet / Tavily key
 - "Template not found"        -> keep this folder inside the
                                  Prospect_Intelligence_Agent folder, next to
                                  "2026-10 Prospect Research Report Template.docx"
 - JSON / parsing error        -> just run it again; the model occasionally
                                  returns malformed output. If it persists,
-                                 switch GEMINI_MODEL in research_agent.py to
-                                 "gemini-1.5-pro".
+                                 switch OPENROUTER_MODEL (or GEMINI_MODEL) in
+                                 research_agent.py to another free model id.
 
 
 --------------------------------------------------------------
@@ -106,11 +122,16 @@ Compare a few known cases (e.g. Sea Limited) against the old Copilot output.
 --------------------------------------------------------------
 COST NOTE & FREE-TIER LIMITS
 --------------------------------------------------------------
-Testing is free on the Gemini + Tavily free tiers. If you later move to paid
-models for quality/volume, cost is a few cents to a couple of dollars per
-report -- pay-per-use, not a monthly licence.
+Testing is free: the report is written by a free OpenRouter model first, then
+Gemini, then Groq -- all free tiers -- plus the free Tavily search. If you later
+move to paid models for quality/volume, cost is a few cents to a couple of
+dollars per report -- pay-per-use, not a monthly licence.
 
-GEMINI FREE TIER = about 20 report generations PER DAY (resets daily).
+OPENROUTER FREE TIER (primary) = free ":free" models, rate-limited per key.
+  - If OpenRouter is busy / rate-limited, the agent automatically falls through
+    to Gemini, then Groq, so a run can still complete.
+
+GEMINI FREE TIER (fallback) = about 20 report generations PER DAY (resets daily).
   - One successful report = 1 request.
   - A FAILED request still counts. We have turned OFF automatic retries so a
     failure costs 1, not 3-4.
@@ -127,15 +148,16 @@ If you hit the daily limit or an outage, you have options:
 --------------------------------------------------------------
 OPTIONAL -- GROQ FALLBACK (free, separate quota)
 --------------------------------------------------------------
-If Gemini is busy or out of quota, the agent can automatically fall back to
-Groq (a different free provider) so your run still completes.
+If OpenRouter and Gemini are both busy or out of quota, the agent can
+automatically fall back to Groq (a different free provider) so your run still
+completes.
 
   1. Get a free key at  https://console.groq.com  (no card).
   2. In your PowerShell window, add:
         $env:GROQ_API_KEY = "paste-your-groq-key-here"
-  3. Run as normal. If Gemini fails, it switches to Groq by itself.
+  3. Run as normal. If OpenRouter and Gemini fail, it switches to Groq by itself.
 
-If you do not set GROQ_API_KEY, the agent just runs Gemini-only (fine).
+If you do not set GROQ_API_KEY, the agent just uses OpenRouter / Gemini (fine).
 
 
 --------------------------------------------------------------
